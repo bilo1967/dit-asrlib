@@ -1,0 +1,30 @@
+Kroko ASR - Community models and local runtime
+=============================================
+
+Kroko / Banafo: https://kroko.ai/
+Community model source: https://huggingface.co/Banafo/Kroko-ASR
+
+The LS.DIT setup offers these Italian Community models:
+  Kroko-IT-Community-64-L-Streaming-001.data
+  Kroko-IT-Community-128-L-Streaming-001.data
+
+Model weights are downloaded on first use and stored unchanged as .data
+files. They are not included in the portable application package.
+The publisher identifies Community models as CC-BY-SA; refer to the
+publisher's model card and license for the applicable terms.
+
+Kroko Pro models are obtained separately from Kroko and require the
+user's own valid key and the applicable Kroko license.
+
+The local runtime is built from https://github.com/kroko-ai/kroko-onnx
+and is shared by Community and Pro. Refer to the upstream
+repository and component licenses for the runtime and its dependencies.
+
+The distributed Windows runtime includes the loopback binding and
+hotword/token-export changes from DIT.tafono:
+https://github.com/bilo1967/DIT.tafono/releases/tag/kroko-pro-1.12.9-hotwords-724f9d99a9f6
+Patch source:
+https://github.com/bilo1967/DIT.tafono/blob/f1fb6dd165bfc2bdf2d512ef2e70b774e00c6a1c/scripts/kroko-hotwords.patch
+
+Sherpa-ONNX upstream: https://github.com/k2-fsa/sherpa-onnx
+Sherpa-ONNX upstream license: Apache-2.0.

@@ -1,0 +1,9 @@
+/.kroko-build/
+/.kroko-openssl/
+/kroko-prepared/
+/kroko-pro/
+/kroko-runtime/
+/models/
+/upstream-kroko/
+*.tar.gz
+*.tar.gz.sha256

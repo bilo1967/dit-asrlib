@@ -1,0 +1,102 @@
+name: Build legacy Kroko runtime for Windows
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  statuses: write
+
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Fetch pinned upstream Kroko source
+        shell: bash
+        run: |
+          git clone https://github.com/kroko-ai/kroko-onnx.git upstream-kroko
+          cd upstream-kroko
+          git checkout --detach f572b3b9494bef692142e05f3e1f0120845109b5
+          git submodule update --init --recursive
+          git rev-parse HEAD > upstream-commit.txt
+          # xwin 0.6.5 cannot extract the current Win11 SDK 10.0.26100 manifest.
+          # Keep the pinned upstream source untouched; patch only this build copy.
+          sed -i 's/ARG XWIN_VERSION=0\.6\.5/ARG XWIN_VERSION=0.10.0/' Dockerfile.windows
+          grep -F 'ARG XWIN_VERSION=0.10.0' Dockerfile.windows
+          # The pinned upstream OpenSSL installer versions were rotated out.
+          # Use an official currently published MSI and verify its hash.
+          sed -i 's/for v in 3_6_2 3_6_1 3_5_4 3_5_3/for v in 3_6_5/' Dockerfile.windows
+          # Require the official SHA-256 before invoking msiextract.
+          sed -i '/&& msiextract -C \/tmp\/openssl-msi openssl.msi/i\ && echo "002aa8442484cadb4e78841e67671f91a1eda78a63cf0837221dd33b726edff0  openssl.msi" | sha256sum -c - \\' Dockerfile.windows
+          grep -F 'for v in 3_6_5' Dockerfile.windows
+          # Docker creates root-owned temporary output: delete it as root on CI.
+          sed -i 's/rm -rf "\$host_out"/sudo rm -rf "\$host_out"/' build_windows.sh
+          grep -F 'sudo rm -rf "$host_out"' build_windows.sh
+          # The embedded server must never listen on LAN interfaces.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("sherpa-onnx/csrc/online-websocket-server-impl.cc")
+          text=p.read_text()
+          old="server_.listen(asio::ip::tcp::v4(), port);"
+          new="server_.listen(asio::ip::tcp::endpoint(asio::ip::address_v4::loopback(), port));"
+          assert text.count(old)==1, "Kroko listen() implementation changed"
+          p.write_text(text.replace(old,new))
+          print("Kroko Pro server bound to 127.0.0.1 only")
+          PY
+      - name: Build licensed Windows server and runtime
+        id: kroko_build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd upstream-kroko
+          set +e
+          ./build_windows.sh --variant pro > ../kroko-build.log 2>&1
+          code=$?
+          set -e
+          tail -n 100 ../kroko-build.log
+          if [ "$code" -ne 0 ]; then
+            echo "### Kroko Pro build failure" >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 60 ../kroko-build.log >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+            python3 - <<'PY'
+          import json,os,re,urllib.request
+          log=open("../kroko-build.log",encoding="utf-8",errors="replace").read().splitlines()
+          trouble=[line.strip() for line in log if re.search(r"error:|fatal:|FAILED|ERROR|No such file|not found|CMake Error|Error response|cannot|permission denied",line,re.I)]
+          description=(trouble[-1] if trouble else (log[-1] if log else "Unknown build failure"))
+          description=re.sub(r"\s+"," ",description)[:130]
+          payload=json.dumps({"state":"error","context":"kroko-pro-build","description":description}).encode()
+          url="https://api.github.com/repos/"+os.environ["GITHUB_REPOSITORY"]+"/statuses/"+os.environ["GITHUB_SHA"]
+          req=urllib.request.Request(url,payload,headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json","Content-Type":"application/json"},method="POST")
+          try:
+           with urllib.request.urlopen(req,timeout=15) as r: print("Diagnostic status:",r.status)
+          except Exception as ex: print("Diagnostic status unavailable:",ex)
+          PY
+            exit "$code"
+          fi
+      - name: Collect redistributable runtime binaries
+        shell: bash
+        run: |
+          mkdir -p kroko-pro-runtime
+          cp -a upstream-kroko/release_artifacts/windows/bin-pro/. kroko-pro-runtime/
+          # Visual C++ Redistributable is installed system-wide when needed, not bundled.
+          find kroko-pro-runtime -type f -iname 'vc_redist*.exe' -delete
+          cp upstream-kroko/upstream-commit.txt kroko-pro-runtime/
+          find kroko-pro-runtime -maxdepth 2 -type f -printf '%p %s bytes\n' | sort
+          test -n "$(find kroko-pro-runtime -iname '*.exe' -print -quit)"
+      - name: Upload build log for diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kroko-pro-build-log
+          path: kroko-build.log
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kroko-Pro-Windows-native-runtime
+          path: kroko-pro-runtime/
+          if-no-files-found: error
+          retention-days: 90

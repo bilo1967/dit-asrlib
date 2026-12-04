@@ -1,0 +1,70 @@
+name: Import verified Kroko release archives
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/import-kroko-releases.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: import-kroko-releases
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - source: bilo1967/DIT.tafono
+            tag: kroko-pro-1.12.9-hotwords-724f9d99a9f6
+            archive: Kroko-Pro-Windows-runtime-1.12.9-hotwords.tar.gz
+            sha256: 7d559f58cc9073d791cd4850aa608411c30acdafc26c5b23c968b355306ab6fd
+            checksum_sha256: d459043ab70d515326632665c631e10fa999db300b53089ef8d985a2107c962b
+          - source: bilo1967/LS.DIT
+            tag: kroko-pro-runtime-1.12.9-windows-x64-loopback
+            archive: Kroko-Pro-Windows-runtime-1.12.9-loopback.tar.gz
+            sha256: 0ecf19549f9781b76216f2f8abe74d52999e0ab7fec0bf230c2df5fa3a9ce4db
+            checksum_sha256: 9b081c1d0494dcdb81d0795ede20f3682b010db7a90b2bd787abb8843236d6a9
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_REPO: ${{ matrix.source }}
+      TAG: ${{ matrix.tag }}
+      ARCHIVE: ${{ matrix.archive }}
+      EXPECTED_SHA256: ${{ matrix.sha256 }}
+      CHECKSUM_SHA256: ${{ matrix.checksum_sha256 }}
+    steps:
+      - name: Publish original assets with their pinned hashes
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          verify() {
+            printf '%s  %s\n' "$EXPECTED_SHA256" "$ARCHIVE" "$CHECKSUM_SHA256" "$ARCHIVE.sha256" |
+              sha256sum --check --strict -
+          }
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --pattern "$ARCHIVE" --pattern "$ARCHIVE.sha256"
+            verify
+            exit 0
+          fi
+
+          gh release download "$TAG" --repo "$SOURCE_REPO" \
+            --pattern "$ARCHIVE" --pattern "$ARCHIVE.sha256"
+          verify
+
+          gh release view "$TAG" --repo "$SOURCE_REPO" --json name,body --jq .name > release-title.txt
+          gh release view "$TAG" --repo "$SOURCE_REPO" --json name,body --jq .body > release-notes.md
+          printf '\nOriginal release: https://github.com/%s/releases/tag/%s\n' "$SOURCE_REPO" "$TAG" >> release-notes.md
+          gh release create "$TAG" "$ARCHIVE" "$ARCHIVE.sha256" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "$(cat release-title.txt)" --notes-file release-notes.md
+          printf '[%s](https://github.com/%s/releases/tag/%s)\n' "$ARCHIVE" "$GITHUB_REPOSITORY" "$TAG" >> "$GITHUB_STEP_SUMMARY"

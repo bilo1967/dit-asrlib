@@ -1,0 +1,161 @@
+diff --git a/sherpa-onnx/csrc/online-recognizer-transducer-impl.h b/sherpa-onnx/csrc/online-recognizer-transducer-impl.h
+index e9c8bca3..d49b0bbf 100644
+--- a/sherpa-onnx/csrc/online-recognizer-transducer-impl.h
++++ b/sherpa-onnx/csrc/online-recognizer-transducer-impl.h
+@@ -6,6 +6,7 @@
+ #define SHERPA_ONNX_CSRC_ONLINE_RECOGNIZER_TRANSDUCER_IMPL_H_
+ 
+ #include <algorithm>
++#include <fstream>
+ #include <ios>
+ #include <memory>
+ #include <regex>  // NOLINT
+@@ -445,14 +446,25 @@ class OnlineRecognizerTransducerImpl : public OnlineRecognizerImpl {
+       exit(-1);
+     }
+ 
+-    if (!EncodeHotwords(is, config_.model_config.modeling_unit, sym_,
+-                        bpe_encoder_.get(), &hotwords_, &boost_scores_)) {
++    const bool encoded = EncodeHotwords(is, config_.model_config.modeling_unit,
++                                        sym_, bpe_encoder_.get(), &hotwords_,
++                                        &boost_scores_);
++    if (!encoded) {
+       SHERPA_ONNX_LOGE(
+           "Failed to encode some hotwords, skip them already, see logs above "
+           "for details.");
++      if (config_.model_config.modeling_unit == "tokens") {
++        hotwords_.clear();
++        boost_scores_.clear();
++      }
+     }
+     hotwords_graph_ = std::make_shared<ContextGraph>(
+         hotwords_, config_.hotwords_score, boost_scores_);
++    if (!config_.hotwords_report_file.empty()) {
++      std::ofstream report(config_.hotwords_report_file, std::ios::trunc);
++      report << "{\"encoded\":" << (encoded ? "true" : "false")
++             << ",\"loaded\":" << hotwords_.size() << "}\n";
++    }
+   }
+ 
+   template <typename Manager>
+diff --git a/sherpa-onnx/csrc/online-recognizer.cc b/sherpa-onnx/csrc/online-recognizer.cc
+index dcc9f877..74d78fb0 100644
+--- a/sherpa-onnx/csrc/online-recognizer.cc
++++ b/sherpa-onnx/csrc/online-recognizer.cc
+@@ -178,6 +178,8 @@ void OnlineRecognizerConfig::Register(ParseOptions *po) {
+       "The file containing hotwords, one words/phrases per line, For example: "
+       "HELLO WORLD"
+       "你好世界");
++  po->Register("hotwords-report-file", &hotwords_report_file,
++               "Write the number of loaded hotword sequences after initialization.");
+   po->Register("decoding-method", &decoding_method,
+                "decoding method,"
+                "now support greedy_search and modified_beam_search.");
+diff --git a/sherpa-onnx/csrc/online-recognizer.h b/sherpa-onnx/csrc/online-recognizer.h
+index 09e2c5f6..858ba71e 100644
+--- a/sherpa-onnx/csrc/online-recognizer.h
++++ b/sherpa-onnx/csrc/online-recognizer.h
+@@ -97,6 +97,7 @@ struct OnlineRecognizerConfig {
+ 
+   /// used only for modified_beam_search
+   std::string hotwords_file;
++  std::string hotwords_report_file;
+   float hotwords_score = 1.5;
+ 
+   float blank_penalty = 0.0;
+diff --git a/sherpa-onnx/csrc/online-websocket-server-impl.cc b/sherpa-onnx/csrc/online-websocket-server-impl.cc
+index 1bf3fbde..a7d01134 100644
+--- a/sherpa-onnx/csrc/online-websocket-server-impl.cc
++++ b/sherpa-onnx/csrc/online-websocket-server-impl.cc
+@@ -249,7 +249,7 @@ OnlineWebsocketServer::OnlineWebsocketServer(
+ 
+ void OnlineWebsocketServer::Run(uint16_t port) {
+   server_.set_reuse_addr(true);
+-  server_.listen(asio::ip::tcp::v4(), port);
++  server_.listen(asio::ip::tcp::endpoint(asio::ip::address_v4::loopback(), port));
+   server_.start_accept();
+   auto recognizer_config = config_.decoder_config.recognizer_config;
+   int32_t warm_up = recognizer_config.model_config.warm_up;
+diff --git a/sherpa-onnx/csrc/online-websocket-server.cc b/sherpa-onnx/csrc/online-websocket-server.cc
+index 12dcc0e7..13e2a55d 100644
+--- a/sherpa-onnx/csrc/online-websocket-server.cc
++++ b/sherpa-onnx/csrc/online-websocket-server.cc
+@@ -3,6 +3,8 @@
+ // Copyright (c)  2022-2023  Xiaomi Corporation
+ 
+ #include <chrono>
++#include <cstdlib>
++#include <fstream>
+ #include <thread>
+ 
+ #include "asio.hpp"
+@@ -11,6 +13,13 @@
+ #include "sherpa-onnx/csrc/parse-options.h"
+ #include "sherpa-onnx/csrc/httplib.h"
+ 
++#ifdef KROKO_MODEL
++#include "sherpa-onnx/csrc/ModelData.h"
++namespace sherpa_onnx {
++void BanafoLoadModel(const OnlineModelConfig &config);
++}
++#endif
++
+ const char* banafo_help = R"(
+ 
+ Automatic speech recognition using websocket.
+@@ -110,6 +119,11 @@ int32_t main(int32_t argc, char *argv[]) {
+ #endif
+ 
+   sherpa_onnx::OnlineWebsocketServerConfig config;
++#ifdef KROKO_MODEL
++  std::string export_tokens;
++  po.Register("export-tokens", &export_tokens,
++              "Load the model using its normal license and write its token table, then exit.");
++#endif
+ 
+   // the server will listen on this port
+   int32_t port = 6006;
+@@ -150,6 +164,19 @@ int32_t main(int32_t argc, char *argv[]) {
+     exit(EXIT_FAILURE);
+   }
+ 
++#ifdef KROKO_MODEL
++  if (!export_tokens.empty()) {
++    sherpa_onnx::BanafoLoadModel(config.decoder_config.recognizer_config.model_config);
++    const auto &tokens = ModelData::getInstance().tokens;
++    std::ofstream out(export_tokens, std::ios::binary | std::ios::trunc);
++    out.write(tokens.data(), tokens.size());
++    out.close();
++    // The licensed loader keeps a WebSocket and threads alive for the
++    // resident server. This command has finished once the file is closed.
++    std::_Exit(out && !tokens.empty() ? EXIT_SUCCESS : EXIT_FAILURE);
++  }
++#endif
++
+   if(port == metrics_port) {
+     SHERPA_ONNX_LOGE("Both port and metrics_port can't be the same!");
+     exit(EXIT_FAILURE);
+diff --git a/sherpa-onnx/csrc/utils.cc b/sherpa-onnx/csrc/utils.cc
+index f40b6769..2a28d56c 100644
+--- a/sherpa-onnx/csrc/utils.cc
++++ b/sherpa-onnx/csrc/utils.cc
+@@ -142,7 +142,9 @@ bool EncodeHotwords(std::istream &is, const std::string &modeling_unit,
+     oss.clear();
+     oss.str("");
+     while (piss >> word) {
+-      if (modeling_unit == "cjkchar") {
++      if (modeling_unit == "tokens") {
++        oss << " " << word;
++      } else if (modeling_unit == "cjkchar") {
+         for (const auto &w : SplitUtf8(word)) {
+           oss << " " << w;
+         }
+@@ -155,7 +157,7 @@ bool EncodeHotwords(std::istream &is, const std::string &modeling_unit,
+       } else {
+         if (modeling_unit != "cjkchar+bpe") {
+           SHERPA_ONNX_LOGE(
+-              "modeling_unit should be one of bpe, cjkchar or cjkchar+bpe, "
++              "modeling_unit should be one of tokens, bpe, cjkchar or cjkchar+bpe, "
+               "given "
+               "%s",
+               modeling_unit.c_str());
