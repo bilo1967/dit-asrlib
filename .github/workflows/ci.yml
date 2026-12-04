@@ -23,3 +23,23 @@ jobs:
       - run: go test ./...
       - if: runner.os == 'Linux'
         run: go test -race ./...
+      - name: Test the packaged Kroko runtime on Windows
+        if: runner.os == 'Windows' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'kroko-pro-1.12.9-hotwords-724f9d99a9f6'
+          $archive = 'Kroko-Pro-Windows-runtime-1.12.9-hotwords.tar.gz'
+          $expected = '7d559f58cc9073d791cd4850aa608411c30acdafc26c5b23c968b355306ab6fd'
+          $url = "https://github.com/${{ github.repository }}/releases/download/$tag/$archive"
+          curl.exe -fsSL --retry 4 --retry-all-errors --max-time 120 $url -o $archive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Unexpected Kroko runtime checksum'
+          }
+          New-Item -ItemType Directory -Force kroko-pro | Out-Null
+          tar -xzf $archive -C kroko-pro
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:DIT_ASRLIB_KROKO_SMOKE = $PWD.Path
+          go test ./kroko -count=1 -run '^TestCommunity' -v -timeout 10m
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
