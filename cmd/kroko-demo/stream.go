@@ -110,7 +110,12 @@ func (app *demo) recognize(ctx context.Context, audio <-chan []float32, send fun
 	if err != nil {
 		return err
 	}
-	opts := kroko.Options{BaseDir: app.base, Config: cfg.params.Config, Key: cfg.params.APIKey}
+	opts := kroko.Options{
+		BaseDir: app.base,
+		Config:  cfg.params.Config,
+		Runtime: cfg.params.RuntimeTuning,
+		Key:     cfg.params.APIKey,
+	}
 	opts.Config.Model = model.ID
 	if model.Pro && opts.Key == "" {
 		return errors.New("inserisci la chiave Pro in parameters.json")

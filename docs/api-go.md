@@ -51,6 +51,7 @@ Il contesto passato a `Open` vale per tutta la vita del server. Per riusare l'is
 | --- | --- |
 | `BaseDir string` | Directory base dell'applicazione. Kroko cerca l'eseguibile e le DLL in `kroko-pro/`, i modelli in `models/` e gli override in `config/parameters.json`. La stringa vuota usa la directory corrente. |
 | `Config kroko.Config` | Se interamente a zero, `Open` usa `DefaultConfig()`. Per cambiare un campo, partire da `cfg := kroko.DefaultConfig()`. |
+| `Runtime kroko.RuntimeTuning` | Override di `MaxBatchSize`, `WarmUp` e `NumThreads`. Ogni valore è un puntatore a `int`. Un campo `nil` usa il valore dichiarato nel file degli override o il default. |
 | `Key string` | Chiave richiesta dai modelli Pro. Con un modello Community viene ignorata. |
 | `HotWords []asr.HotWord` | Lista di frasi in chiaro. Una lista vuota lascia le hotword disattivate. |
 | `HotWordBoost float64` | Bias globale positivo e finito, rappresentabile come `float32`. Zero seleziona il valore predefinito `1.5`. |

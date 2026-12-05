@@ -29,6 +29,7 @@ type preferences struct {
 type parameters struct {
 	APIKey string `json:"apiKey"`
 	kroko.Config
+	kroko.RuntimeTuning
 }
 
 type hotwordSettings struct {
@@ -135,7 +136,10 @@ func validateConfig(name string, raw []byte) error {
 		if strings.ContainsRune(params.APIKey, 0) {
 			return errors.New("chiave API non valida")
 		}
-		return params.Config.Validate()
+		if err := params.Config.Validate(); err != nil {
+			return err
+		}
+		return params.RuntimeTuning.Validate()
 	case "hotwords.json":
 		var words hotwordSettings
 		if err := decodeConfig(raw, &words); err != nil {

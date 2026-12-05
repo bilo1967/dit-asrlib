@@ -68,11 +68,12 @@ A ogni avvio del processo, [`parameters.go`](../kroko/parameters.go) legge l'eve
 ```json
 {
   "--max-batch-size": 1,
-  "--warm-up": 5
+  "--warm-up": 5,
+  "--num-threads": 4
 }
 ```
 
-Le chiavi accettano la grafia canonica `--nome-opzione`. I valori possono essere stringhe, numeri o booleani. Vengono passati come singoli argomenti `--nome=valore` senza shell. `--max-batch-size` accetta interi positivi e `--warm-up` interi da 0 a 99. Gli argomenti che controllano modello, licenza, endpoint, frequenza, hotword, export e configurazione del collegamento sono riservati alla libreria. Un file presente e non valido interrompe l'avvio. Il file viene riletto quando si riapre il modello, così le sessioni che riusano lo stesso processo condividono la configurazione di avvio.
+Le chiavi accettano la grafia canonica `--nome-opzione`. I valori possono essere stringhe, numeri o booleani. Vengono passati come singoli argomenti `--nome=valore` senza shell. `--max-batch-size` e `--num-threads` accettano interi positivi. `--warm-up` accetta interi da 0 a 99. Gli eventuali valori espliciti in `Options.Runtime` prevalgono sulle rispettive voci del file. Gli argomenti che controllano modello, licenza, endpoint, frequenza, hotword, export e configurazione del collegamento sono riservati alla libreria. Un file presente e non valido interrompe l'avvio. Il file viene riletto quando si riapre il modello, così le sessioni che riusano lo stesso processo condividono la configurazione di avvio.
 
 ## Build e verifiche
 

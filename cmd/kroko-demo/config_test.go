@@ -16,6 +16,12 @@ func TestConfigDefaultsAndSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tuning := cfg.params.RuntimeTuning
+	if tuning.MaxBatchSize == nil || *tuning.MaxBatchSize != 1 ||
+		tuning.WarmUp == nil || *tuning.WarmUp != 5 ||
+		tuning.NumThreads == nil || *tuning.NumThreads != 4 {
+		t.Fatalf("unexpected packaged runtime tuning: %+v", tuning)
+	}
 	words, err := decoderWords(cfg.words.HotWords)
 	if err != nil {
 		t.Fatal(err)

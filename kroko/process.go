@@ -63,10 +63,14 @@ func readKrokoCapabilities(ctx context.Context, runtime string) krokoCapabilitie
 // The process is also stopped when ctx is cancelled. Community models never
 // receive a key, even if a key was supplied by the caller.
 func StartProcess(ctx context.Context, base string, model Model, cfg Config, key string, hotWords ...HotWords) (*Process, error) {
+	return startProcess(ctx, base, model, cfg, key, RuntimeTuning{}, hotWords...)
+}
+
+func startProcess(ctx context.Context, base string, model Model, cfg Config, key string, tuning RuntimeTuning, hotWords ...HotWords) (*Process, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	parameters, err := runtimeParameterArgs(base)
+	parameters, err := runtimeParameterArgs(base, tuning)
 	if err != nil {
 		return nil, err
 	}

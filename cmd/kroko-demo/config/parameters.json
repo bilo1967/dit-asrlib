@@ -1,5 +1,8 @@
 {
   "apiKey": "",
+  "maxBatchSize": 1,
+  "warmUp": 5,
+  "numThreads": 4,
   "rule1MinTrailingSilence": 0.25,
   "rule2MinTrailingSilence": 0.125,
   "rule3MinUtteranceLength": 10

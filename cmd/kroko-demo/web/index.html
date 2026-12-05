@@ -9,30 +9,35 @@
 </head>
 <body>
   <main>
-    <header>
+    <header class="toolbar" aria-label="Riconoscimento">
       <h1>Demo Kroko</h1>
-      <button id="open-settings" type="button" class="secondary">Configurazione JSON</button>
-    </header>
-    <section class="controls" aria-label="Riconoscimento">
       <div class="field">
         <label for="microphone">Microfono</label>
         <div class="microphone">
           <select id="microphone"><option value="">Microfono di sistema</option></select>
-          <button type="button" id="list-mics" class="secondary">Rileva</button>
+          <button type="button" id="list-mics">Rileva</button>
         </div>
       </div>
       <div class="field">
         <label for="model">Modello</label>
         <select id="model"></select>
       </div>
-      <button type="button" id="toggle" class="primary" disabled>Avvia trascrizione</button>
-      <p id="status" role="status">Lettura della configurazione…</p>
-    </section>
+      <button type="button" id="toggle" class="record" aria-label="Avvia trascrizione"
+        title="Avvia trascrizione" data-state="idle" disabled>
+        <span class="mic-glyph" aria-hidden="true"><span></span></span>
+      </button>
+      <button id="open-settings" type="button" aria-label="Configurazione JSON" title="Configurazione JSON">JSON</button>
+    </header>
     <section class="transcript" aria-labelledby="transcript-title">
-      <h2 id="transcript-title">Trascrizione</h2>
-      <ol id="segments" aria-live="polite"></ol>
-      <p id="partial"></p>
-      <p id="empty">I frammenti compariranno qui.</p>
+      <div class="transcript-header">
+        <h2 id="transcript-title">Trascrizione</h2>
+        <p id="status" role="status">Lettura della configurazione…</p>
+      </div>
+      <div id="transcript-scroll" class="transcript-scroll" tabindex="0" aria-labelledby="transcript-title" role="region">
+        <ol id="segments" aria-live="polite"></ol>
+        <p id="partial"></p>
+        <p id="empty">I frammenti compariranno qui.</p>
+      </div>
     </section>
   </main>
   <dialog id="settings">

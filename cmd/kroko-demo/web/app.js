@@ -14,6 +14,7 @@ let editorRequest = 0;
 
 function showStatus(text, error = false) {
   ui.status.textContent = text;
+  ui.status.title = text;
   ui.status.classList.toggle("error", error);
 }
 
@@ -98,8 +99,10 @@ function setSessionControls(session) {
   ui.model.disabled = Boolean(session);
   ui["list-mics"].disabled = Boolean(session);
   ui["open-settings"].disabled = Boolean(session);
-  ui.toggle.classList.toggle("stop", Boolean(session));
-  ui.toggle.textContent = session ? "Ferma trascrizione" : "Avvia trascrizione";
+  const action = session ? "Ferma trascrizione" : "Avvia trascrizione";
+  ui.toggle.setAttribute("aria-label", action);
+  ui.toggle.title = action;
+  ui.toggle.dataset.state = session?.recording && !session.stopping ? "recording" : session ? "pending" : "idle";
   ui.toggle.disabled = Boolean(session?.stopping) || !ui.model.value || !navigator.mediaDevices;
 }
 
@@ -122,6 +125,11 @@ function finish(session, message, error = false) {
   showStatus(message, error);
 }
 
+function scrollTranscript() {
+  const panel = ui["transcript-scroll"];
+  panel.scrollTop = panel.scrollHeight;
+}
+
 function addFinal(text, ms) {
   ui.partial.textContent = "";
   if (!text) {
@@ -139,6 +147,7 @@ function addFinal(text, ms) {
   row.append(content, duration);
   ui.segments.append(row);
   ui.empty.hidden = true;
+  scrollTranscript();
 }
 
 async function startCapture(session, rate) {
@@ -179,6 +188,8 @@ async function startCapture(session, rate) {
   };
   session.source.connect(session.worklet);
   session.worklet.connect(session.audio.destination);
+  session.recording = true;
+  setSessionControls(session);
   showStatus("Trascrizione in corso");
 }
 
@@ -216,6 +227,7 @@ async function start() {
           case "partial":
             ui.partial.textContent = event.text || "";
             ui.empty.hidden = Boolean(event.text) || ui.segments.childElementCount > 0;
+            scrollTranscript();
             break;
           case "final": {
             const now = performance.now();

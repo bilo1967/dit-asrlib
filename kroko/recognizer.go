@@ -21,6 +21,7 @@ import (
 type Options struct {
 	BaseDir      string
 	Config       Config
+	Runtime      RuntimeTuning
 	Key          string
 	HotWords     []asr.HotWord
 	HotWordBoost float64 // Zero selects the Kroko default.
@@ -53,7 +54,7 @@ func Open(ctx context.Context, opts Options) (*Recognizer, error) {
 	if err != nil {
 		return nil, err
 	}
-	process, err := StartProcess(ctx, base, model, cfg, opts.Key, words)
+	process, err := startProcess(ctx, base, model, cfg, opts.Key, opts.Runtime, words)
 	if err != nil {
 		return nil, err
 	}

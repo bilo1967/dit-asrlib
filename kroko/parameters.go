@@ -13,6 +13,55 @@ import (
 	"strings"
 )
 
+// RuntimeTuning optionally overrides the decoder's performance parameters.
+// A nil field uses the file override or the package default.
+type RuntimeTuning struct {
+	MaxBatchSize *int `json:"maxBatchSize,omitempty"`
+	WarmUp       *int `json:"warmUp,omitempty"`
+	NumThreads   *int `json:"numThreads,omitempty"`
+}
+
+// Validate checks the supported ranges for explicitly supplied values.
+func (t RuntimeTuning) Validate() error {
+	_, err := t.arguments()
+	return err
+}
+
+func (t RuntimeTuning) arguments() (map[string]string, error) {
+	values := make(map[string]string)
+	for name, value := range map[string]*int{
+		"--max-batch-size": t.MaxBatchSize,
+		"--warm-up":        t.WarmUp,
+		"--num-threads":    t.NumThreads,
+	} {
+		if value == nil {
+			continue
+		}
+		argument, err := validateRuntimeArgument(name, strconv.Itoa(*value))
+		if err != nil {
+			return nil, err
+		}
+		values[name] = argument
+	}
+	return values, nil
+}
+
+func validateRuntimeArgument(name, argument string) (string, error) {
+	if strings.ContainsRune(argument, 0) {
+		return "", fmt.Errorf("parameters.json: %s contains NUL", name)
+	}
+	switch name {
+	case "--warm-up", "--max-batch-size", "--num-threads":
+		n, err := strconv.ParseInt(argument, 10, 32)
+		if err != nil || (name == "--warm-up" && (n < 0 || n > 99)) || (name != "--warm-up" && n < 1) {
+			return "", fmt.Errorf("parameters.json: invalid value for %s", name)
+		}
+		return strconv.FormatInt(n, 10), nil
+	default:
+		return argument, nil
+	}
+}
+
 // Runtime parameters are read anew for every recognition process, not saved by Setup.
 // Names must use the canonical CLI spelling so aliases cannot override reserved flags.
 var runtimeParameterName = regexp.MustCompile(`^--[a-z][a-z0-9-]*$`)
@@ -25,10 +74,10 @@ func reservedRuntimeParameter(name string) bool {
 	return strings.HasPrefix(name, "--hotwords-") || strings.HasPrefix(name, "--export-") || strings.HasPrefix(name, "--bind-") || strings.HasPrefix(name, "--listen-")
 }
 
-// runtimeParameterArgs merges optional scalar JSON overrides with LS.DIT defaults.
+// runtimeParameterArgs merges the defaults, the JSON file and explicit options.
 // Each option is a single argv entry; no shell or command-line splitting is used.
-func runtimeParameterArgs(base string) ([]string, error) {
-	values := map[string]string{"--max-batch-size": "1", "--warm-up": "5"}
+func runtimeParameterArgs(base string, tuning RuntimeTuning) ([]string, error) {
+	values := map[string]string{"--max-batch-size": "1", "--warm-up": "5", "--num-threads": "4"}
 	data, err := os.ReadFile(filepath.Join(base, "config", "parameters.json"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("parameters.json: %w", err)
@@ -62,18 +111,19 @@ func runtimeParameterArgs(base string) ([]string, error) {
 			default:
 				return nil, fmt.Errorf("parameters.json: %s requires a string, number or boolean", name)
 			}
-			if strings.ContainsRune(argument, 0) {
-				return nil, fmt.Errorf("parameters.json: %s contains NUL", name)
-			}
-			if name == "--warm-up" || name == "--max-batch-size" {
-				n, err := strconv.ParseInt(argument, 10, 32)
-				if err != nil || (name == "--warm-up" && (n < 0 || n > 99)) || (name == "--max-batch-size" && n < 1) {
-					return nil, fmt.Errorf("parameters.json: invalid value for %s", name)
-				}
-				argument = strconv.FormatInt(n, 10)
+			argument, err := validateRuntimeArgument(name, argument)
+			if err != nil {
+				return nil, err
 			}
 			values[name] = argument
 		}
+	}
+	explicit, err := tuning.arguments()
+	if err != nil {
+		return nil, err
+	}
+	for name, value := range explicit {
+		values[name] = value
 	}
 	names := make([]string, 0, len(values))
 	for name := range values {
