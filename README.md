@@ -8,9 +8,12 @@ Libreria Go per il riconoscimento vocale nelle applicazioni del DIT. Il motore s
 | `kroko` | Modelli, runtime locale, protocollo e compilazione delle hotword |
 | `voicecommands` | Sostituzioni sul testo riconosciuto, con il formato `voice-commands.json` già usato dalle applicazioni |
 
+- [Riferimento dell'API Go](docs/api-go.md)
+- [Implementazione Kroko](docs/implementazione-kroko.md)
+
 ## Riconoscimento in streaming
 
-`kroko.Open` carica un modello locale e avvia il server su loopback. `Run` apre una sessione sul modello già caricato. Un nuovo `Run` apre una nuova sessione, per esempio dopo un cambio di microfono. L’applicazione fornisce campioni mono `float32` al sample rate indicato da `SampleRate()` e chiude il canale audio per ricevere gli ultimi risultati. Annullare il contesto della sessione interrompe il riconoscimento. `Close` libera il modello.
+`kroko.Open` carica un modello locale e avvia il server su loopback. `Run` apre una sessione sul modello già caricato. Un nuovo `Run` apre una nuova sessione, per esempio dopo un cambio di microfono. L’applicazione fornisce campioni mono `float32` al sample rate indicato da `SampleRate()` e chiude il canale audio per ricevere gli ultimi risultati. Per mantenere il modello caricato tra due sessioni, passare a `Run` un contesto separato da quello di `Open`. Annullare il contesto di `Run` interrompe la sessione. `Close` libera il modello.
 
 ```go
 import (
@@ -22,9 +25,15 @@ import (
 )
 
 func transcribe(ctx context.Context, base string, audio16k <-chan []float32) error {
+    penalty := -0.75
     engine, err := kroko.Open(ctx, kroko.Options{
-        BaseDir: base,
-        HotWords: []asr.HotWord{{Phrase: "Unione Ciechi"}},
+        BaseDir:      base,
+        HotWordBoost: 1.5,
+        HotWords: []asr.HotWord{
+            {Phrase: "Unione Ciechi"},
+            {Phrase: "cechi", Bias: &penalty},
+            {Phrase: "Cechi", Bias: &penalty},
+        },
     })
     if err != nil {
         return err
@@ -32,7 +41,7 @@ func transcribe(ctx context.Context, base string, audio16k <-chan []float32) err
     defer engine.Close()
     return engine.Run(ctx, audio16k, func(result asr.Result) {
         if result.Final {
-            fmt.Println(result.Text)
+            fmt.Print(result.Text)
         }
     })
 }
@@ -42,7 +51,7 @@ Copiare eseguibile e DLL sotto `kroko-pro/` e usare `kroko.ModelForID`, `model.P
 
 I risultati conservano gli spazi del motore. Con Kroko i segmenti definitivi possono cominciare con la punteggiatura della frase precedente o con l’ultima parte di una parola. Le applicazioni possono applicare `voicecommands.New(commands).Replace(testo)` dopo aver assemblato il testo, così un comando può attraversare il confine tra due segmenti. La sostituzione è indipendente dal decoder e dalle hotword.
 
-Le hotword entrano nel decoder come testo. Con Kroko si possono scegliere tokenizzazione dinamica o greedy, un bias globale e un bias per espressione, anche negativo. `kroko.Recognizer.HotWordsStatus` espone il dettaglio della tokenizzazione e il riscontro del decoder. Un futuro adattatore Moonshine potrà tradurre gli eventi di aggiornamento e completamento del suo trascrittore nell’interfaccia comune e dichiarare le capacità effettivamente supportate.
+L'esempio favorisce «Unione Ciechi» con il bias globale di `1.5` e penalizza le due grafie «cechi» e «Cechi» con un bias individuale di `-0.75`. Il valore individuale sostituisce quello globale. Kroko conserva le maiuscole e permette di scegliere la tokenizzazione dinamica o greedy. `engine.HotWordsStatus()` mostra le sequenze generate e quante il decoder ha caricato. Un futuro adattatore Moonshine potrà tradurre gli eventi di aggiornamento e completamento del suo trascrittore nell’interfaccia comune e dichiarare le capacità effettivamente supportate.
 
 ## Runtime Windows x64
 
