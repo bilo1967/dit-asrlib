@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/kroko-demo-windows.yml'
-      - 'cmd/kroko-demo/**'
+      - 'kroko-demo/**'
       - 'kroko/**'
       - 'voicecommands/**'
       - 'asr.go'
@@ -35,7 +35,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force package | Out-Null
-          $buildArgs = @('build', '-modfile=go.desktop.mod', '-mod=mod', '-tags=desktop,production', '-trimpath', '-ldflags=-H windowsgui', '-o', 'package/Kroko-Demo.exe', './cmd/kroko-demo')
+          $buildArgs = @('build', '-modfile=go.desktop.mod', '-mod=mod', '-tags=desktop,production', '-trimpath', '-ldflags=-H windowsgui', '-o', 'package/Kroko-Demo.exe', './kroko-demo')
           & go @buildArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify the desktop window and model catalog
@@ -82,7 +82,7 @@ jobs:
           if (-not (Test-Path package/kroko-pro/kroko-onnx-online-websocket-server.exe)) {
             throw 'Kroko executable missing from the package'
           }
-          Copy-Item cmd/kroko-demo/README.md package/README.md
+          Copy-Item kroko-demo/README.md package/README.md
           Copy-Item licenses/KROKO-ATTRIBUTION.txt package/KROKO-ATTRIBUTION.txt
           Copy-Item licenses/WAILS-LICENSE.txt package/WAILS-LICENSE.txt
       - name: Test packaged Kroko runtime
@@ -95,7 +95,7 @@ jobs:
           $env:DIT_ASRLIB_KROKO_SMOKE = $smoke
           go test ./kroko -count=1 -run '^TestCommunity' -v -timeout 10m
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go test ./cmd/kroko-demo -count=1 -run '^TestPackagedDemoStream$' -v -timeout 5m
+          go test ./kroko-demo -count=1 -run '^TestPackagedDemoStream$' -v -timeout 5m
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:

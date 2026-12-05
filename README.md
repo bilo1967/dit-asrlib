@@ -55,7 +55,7 @@ L'esempio favorisce «Unione Ciechi» con il bias globale di `1.5` e penalizza l
 
 ## Demo dal microfono
 
-La [demo locale](cmd/kroko-demo/README.md) è disponibile come [pacchetto Windows x64 con GUI Wails](https://github.com/bilo1967/dit-asrlib/actions/workflows/kroko-demo-windows.yml) e consente di scegliere il microfono e il modello, vedere i risultati in streaming e modificare i file JSON di configurazione.
+La [demo locale](kroko-demo/README.md) è disponibile come [pacchetto Windows x64 con GUI Wails](https://github.com/bilo1967/dit-asrlib/actions/workflows/kroko-demo-windows.yml) e consente di scegliere il microfono e il modello, vedere i risultati in streaming e modificare i file JSON di configurazione.
 
 ## Runtime Windows x64
 
