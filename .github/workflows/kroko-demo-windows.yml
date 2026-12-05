@@ -1,0 +1,104 @@
+name: Build Kroko desktop demo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/kroko-demo-windows.yml'
+      - 'cmd/kroko-demo/**'
+      - 'kroko/**'
+      - 'voicecommands/**'
+      - 'asr.go'
+      - 'go.*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: windows-latest
+    env:
+      GOOS: windows
+      GOARCH: amd64
+      CGO_ENABLED: '0'
+      KROKO_TAG: kroko-pro-1.12.9-hotwords-724f9d99a9f6
+      KROKO_ARCHIVE: Kroko-Pro-Windows-runtime-1.12.9-hotwords.tar.gz
+      KROKO_SHA256: 7d559f58cc9073d791cd4850aa608411c30acdafc26c5b23c968b355306ab6fd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.10'
+          cache-dependency-path: go.desktop.sum
+      - name: Build Windows GUI
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          go build -modfile=go.desktop.mod -mod=mod -tags desktop,production -trimpath -ldflags '-H windowsgui' -o package/Kroko-Demo.exe ./cmd/kroko-demo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $wails = go list -modfile=go.desktop.mod -mod=mod -m -f '{{.Dir}}' github.com/wailsapp/wails/v3
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item (Join-Path $wails 'LICENSE') package/WAILS-LICENSE.txt
+      - name: Verify the desktop window and model catalog
+        shell: pwsh
+        run: |
+          $smoke = Join-Path $env:RUNNER_TEMP 'kroko-desktop-smoke'
+          New-Item -ItemType Directory -Force $smoke | Out-Null
+          Copy-Item package/Kroko-Demo.exe $smoke
+          $process = Start-Process (Join-Path $smoke 'Kroko-Demo.exe') -ArgumentList '-port 18765' -PassThru
+          try {
+            for ($attempt = 0; $attempt -lt 30; $attempt++) {
+              $process.Refresh()
+              if ($process.HasExited) { throw "Desktop app exited with code $($process.ExitCode)" }
+              if ($process.MainWindowTitle -eq 'Demo Kroko') {
+                $models = Invoke-RestMethod 'http://127.0.0.1:18765/api/models' -TimeoutSec 5
+                if ($models.id -notcontains 'Kroko-IT-Community-64-L-Streaming-001.data') {
+                  throw 'Default Italian model missing from the catalog'
+                }
+                $page = Invoke-WebRequest 'http://127.0.0.1:18765/' -TimeoutSec 5
+                if ($page.Content -notmatch 'Avvia trascrizione') { throw 'Desktop frontend missing' }
+                break
+              }
+              Start-Sleep -Seconds 1
+            }
+            if ($process.MainWindowTitle -ne 'Demo Kroko') { throw 'Desktop window did not appear' }
+            if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(10000)) {
+              throw 'Desktop window did not close normally'
+            }
+          } finally {
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+          }
+      - name: Include verified Kroko runtime
+        shell: pwsh
+        run: |
+          $url = "https://github.com/${{ github.repository }}/releases/download/$env:KROKO_TAG/$env:KROKO_ARCHIVE"
+          curl.exe -fsSL --retry 4 --retry-all-errors --max-time 120 $url -o $env:KROKO_ARCHIVE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash $env:KROKO_ARCHIVE -Algorithm SHA256).Hash -ne $env:KROKO_SHA256) {
+            throw 'Unexpected Kroko runtime checksum'
+          }
+          New-Item -ItemType Directory -Force package/kroko-pro | Out-Null
+          tar -xzf $env:KROKO_ARCHIVE -C package/kroko-pro
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path package/kroko-pro/kroko-onnx-online-websocket-server.exe)) {
+            throw 'Kroko executable missing from the package'
+          }
+          Copy-Item cmd/kroko-demo/README.md package/README.md
+          Copy-Item licenses/KROKO-ATTRIBUTION.txt package/KROKO-ATTRIBUTION.txt
+      - name: Test packaged Kroko runtime
+        shell: pwsh
+        run: |
+          # Use a separate base so that downloaded models are omitted from the ZIP.
+          $smoke = Join-Path $env:RUNNER_TEMP 'kroko-smoke'
+          New-Item -ItemType Directory -Force $smoke | Out-Null
+          Copy-Item package/kroko-pro $smoke -Recurse
+          $env:DIT_ASRLIB_KROKO_SMOKE = $smoke
+          go test ./kroko -count=1 -run '^TestCommunity' -v -timeout 10m
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kroko-Demo-Windows-x64
+          path: package/
+          if-no-files-found: error
+          retention-days: 30

@@ -4,15 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"net"
 	"net/http"
-	"os"
-	"os/signal"
 	"path/filepath"
 	"slices"
 	"time"
@@ -32,34 +28,33 @@ type demo struct {
 	cancelEngine context.CancelFunc
 }
 
-func main() {
-	if err := run(); err != nil {
-		log.Fatal(err)
-	}
+type demoServer struct {
+	url    string
+	server *http.Server
+	app    *demo
+	cancel context.CancelFunc
+	done   chan error
 }
 
-func run() error {
-	baseFlag := flag.String("base", ".", "directory contenente kroko-pro e la cache dei modelli")
-	port := flag.Int("port", 8765, "porta HTTP locale")
-	flag.Parse()
-	base, err := filepath.Abs(*baseFlag)
+func startDemo(base string, port int) (*demoServer, error) {
+	base, err := filepath.Abs(base)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	app := &demo{ctx: ctx, base: base, configDir: filepath.Join(base, "demo-config"), session: make(chan struct{}, 1)}
-	if err := initConfig(app.configDir); err != nil {
-		return err
+	configDir := filepath.Join(base, "demo-config")
+	if err := initConfig(configDir); err != nil {
+		return nil, err
 	}
 	web, err := fs.Sub(assets, "web")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", *port))
+	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
-		return err
+		return nil, err
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	app := &demo{ctx: ctx, base: base, configDir: configDir, session: make(chan struct{}, 1)}
 	host := listener.Addr().String()
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServer(http.FS(web)))
@@ -74,21 +69,25 @@ func run() error {
 		WriteTimeout:      15 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+	demo := &demoServer{url: "http://" + host, server: server, app: app, cancel: cancel, done: make(chan error, 1)}
 	go func() {
-		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = server.Shutdown(shutdown)
+		err := server.Serve(listener)
+		if errors.Is(err, http.ErrServerClosed) {
+			err = nil
+		}
+		demo.done <- err
 	}()
-	log.Printf("Apri http://%s", host)
-	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
-		stop()
-		return err
-	}
-	// Server.Shutdown does not wait for WebSockets. The app context cancels them.
-	app.session <- struct{}{}
-	app.closeEngine()
-	return nil
+	return demo, nil
+}
+
+func (demo *demoServer) close() {
+	demo.cancel()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = demo.server.Shutdown(ctx)
+	// HTTP shutdown does not wait for WebSockets. The app context cancels them.
+	demo.app.session <- struct{}{}
+	demo.app.closeEngine()
 }
 
 func localOnly(host string, next http.Handler) http.Handler {
