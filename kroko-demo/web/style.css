@@ -147,11 +147,21 @@ select { min-width: 0; width: 100%; }
   padding: .2rem .65rem;
   border-bottom: 1px solid var(--line);
 }
-.segment-text, #partial { white-space: pre-wrap; overflow-wrap: anywhere; }
+.segment-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.fragment { position: relative; }
+.fragment + .fragment::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: .2em;
+  block-size: .82em;
+  border-inline-start: 1px dashed #a9b5c1;
+  pointer-events: none;
+}
+.fragment.partial { font-style: italic; color: var(--action); }
 .duration { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .88rem; }
-#partial, #empty { padding: .2rem .65rem; }
-#partial { font-style: italic; color: var(--action); }
-#partial:empty, [hidden] { display: none; }
+#empty { padding: .2rem .65rem; }
+[hidden] { display: none; }
 dialog { width: min(680px, calc(100% - 2rem)); padding: 0; }
 dialog::backdrop { background: rgb(22 37 53 / 55%); }
 .dialog-header { padding: .8rem 1rem; border-bottom: 1px solid var(--line); }

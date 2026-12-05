@@ -119,7 +119,8 @@ function finish(session, message, error = false) {
   clearTimeout(session.flushTimer);
   session.socket?.close();
   releaseAudio(session);
-  ui.partial.textContent = "";
+  clearPartial(session);
+  closeSegment(session, session.lastFinalTime);
   ui.empty.hidden = ui.segments.childElementCount > 0;
   setSessionControls();
   showStatus(message, error);
@@ -130,23 +131,91 @@ function scrollTranscript() {
   panel.scrollTop = panel.scrollHeight;
 }
 
-function addFinal(text, ms) {
-  ui.partial.textContent = "";
-  if (!text) {
-    ui.empty.hidden = ui.segments.childElementCount > 0;
-    return;
-  }
+function openSegment(session) {
   const row = document.createElement("li");
   const content = document.createElement("span");
   content.className = "segment-text";
-  content.textContent = text;
   const duration = document.createElement("span");
   duration.className = "duration";
-  duration.textContent = `≈ ${durationFormat.format(ms / 1000)} s`;
-  duration.title = "Tempo trascorso dal precedente segmento definitivo o dall’avvio della sessione";
   row.append(content, duration);
   ui.segments.append(row);
-  ui.empty.hidden = true;
+  session.segment = { row, content, duration };
+  return session.segment;
+}
+
+function appendFragment(segment, text, provisional = false) {
+  const fragment = document.createElement("span");
+  fragment.className = provisional ? "fragment partial" : "fragment";
+  fragment.textContent = text;
+  segment.content.append(fragment);
+  return fragment;
+}
+
+function clearPartial(session) {
+  if (!session.partial) return;
+  session.partial.remove();
+  session.partial = undefined;
+  if (!session.segment.content.childElementCount) {
+    session.segment.row.remove();
+    session.segment = undefined;
+  }
+}
+
+function showPartial(session, text) {
+  if (text.trim()) {
+    const segment = session.segment || openSegment(session);
+    const committed = segment.content.childElementCount - (session.partial ? 1 : 0);
+    const value = committed ? text : text.trimStart();
+    if (session.partial) session.partial.textContent = value;
+    else session.partial = appendFragment(segment, value, true);
+  } else {
+    clearPartial(session);
+  }
+  ui.empty.hidden = ui.segments.childElementCount > 0;
+  scrollTranscript();
+}
+
+function closeSegment(session, end) {
+  if (!session.segment) return;
+  const { duration } = session.segment;
+  if (end !== undefined) {
+    const elapsed = Math.max(0, end - (session.segmentStart ?? end));
+    duration.textContent = `≈ ${durationFormat.format(elapsed / 1000)} s`;
+    duration.title = "Durata stimata del segmento";
+    session.segmentStart = end;
+  }
+  session.lastSegment = session.segment;
+  session.segment = undefined;
+}
+
+function appendFinalPiece(session, text) {
+  if (!text.trim()) return;
+  // A separate punctuation tail can still belong to an already closed segment.
+  if (!session.segment && session.lastSegment && /^[ 	]*[.!?…。！？]+["'»”’)\]}]*[ 	]*$/u.test(text)) {
+    appendFragment(session.lastSegment, text.trimStart());
+    return;
+  }
+  if (session.segment) appendFragment(session.segment, text);
+  else appendFragment(openSegment(session), text.trimStart());
+}
+
+function addFinal(session, text, now) {
+  clearPartial(session);
+  const from = session.lastFinalTime ?? session.segmentStart ?? now;
+  let used = 0;
+  // Kroko can emit the end of one sentence at the start of the next packet.
+  // Leave native spacing inside a row intact so split words join correctly.
+  const endings = /(?:[.!?…]+["'»”’)\]}]*(?=\s|$)|[。！？]+["'»”’)\]}]*|\r?\n)/gu;
+  for (const boundary of text.matchAll(endings)) {
+    const end = boundary.index + boundary[0].length;
+    const lineBreak = boundary[0].endsWith("\n");
+    appendFinalPiece(session, text.slice(used, lineBreak ? boundary.index : end));
+    closeSegment(session, from + (now - from) * end / text.length);
+    used = end;
+  }
+  appendFinalPiece(session, text.slice(used));
+  if (text.trim()) session.lastFinalTime = now;
+  ui.empty.hidden = ui.segments.childElementCount > 0;
   scrollTranscript();
 }
 
@@ -225,16 +294,11 @@ async function start() {
             await startCapture(session, event.rate);
             break;
           case "partial":
-            ui.partial.textContent = event.text || "";
-            ui.empty.hidden = Boolean(event.text) || ui.segments.childElementCount > 0;
-            scrollTranscript();
+            showPartial(session, event.text || "");
             break;
-          case "final": {
-            const now = performance.now();
-            addFinal(event.text, now - (session.segmentStart ?? now));
-            session.segmentStart = now;
+          case "final":
+            addFinal(session, event.text || "", performance.now());
             break;
-          }
           case "done":
             finish(session, "Trascrizione terminata");
             break;

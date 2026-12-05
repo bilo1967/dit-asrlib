@@ -43,7 +43,7 @@ Salva il file e avvia una nuova sessione. La demo legge prima i propri valori es
 
 ## Risultati
 
-Il parziale viene aggiornato su una sola riga. Una volta definitivo, il frammento resta nella lista con una durata indicativa. Il pannello mantiene la sua altezza e scorre automaticamente verso l'ultimo risultato. Il tempo è misurato dall'arrivo del primo audio o del definitivo precedente e include eventuali pause e latenza di elaborazione. Per la prossima sessione la demo riusa il modello caricato quando la configurazione del decoder coincide, anche se cambia il microfono.
+La vista raggruppa i frammenti di Kroko in segmenti delimitati da punteggiatura di fine frase o da un a capo. La punteggiatura può arrivare all'inizio del frammento successivo e chiudere il segmento precedente. Una riga verticale tratteggiata indica il punto di giunzione fra frammenti nello stesso segmento, rispettando la spaziatura originale. Il parziale appare in corsivo. Allo stop si chiude anche l'ultimo segmento rimasto aperto. La durata a destra è indicativa e il pannello scorre verso l'ultimo risultato. Per la prossima sessione la demo riusa il modello caricato quando la configurazione del decoder coincide, anche se cambia il microfono.
 
 La pagina e il WebSocket sono disponibili su loopback. La finestra Wails invia il PCM al processo Go locale, che lo passa a Kroko. Il download del modello e l'eventuale attivazione Pro usano la rete.
 
