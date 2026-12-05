@@ -199,18 +199,38 @@ function appendFinalPiece(session, text) {
   else appendFragment(openSegment(session), text.trimStart());
 }
 
+const sentenceMarks = /[.!?…。！？]+["'»”’)\]}]*|\r?\n/gu;
+const terminalMarks = /[!?。！？\n]/u;
+const titleAbbreviation = /(?:^|[^\p{L}\p{N}])(?:dott(?:\.ssa)?|prof(?:\.ssa)?|sig(?:\.(?:ra|na))?|ing|avv|dr|mr|mrs|ms)$/iu;
+
 function addFinal(session, text, now) {
   clearPartial(session);
+  if (text && session.pendingNumericPeriod !== undefined) {
+    // The following packet distinguishes a decimal continuation from a sentence end.
+    if (!/^\p{Nd}/u.test(text)) closeSegment(session, session.pendingNumericPeriod);
+    session.pendingNumericPeriod = undefined;
+  }
   const from = session.lastFinalTime ?? session.segmentStart ?? now;
   let used = 0;
   // Kroko can emit the end of one sentence at the start of the next packet.
   // Leave native spacing inside a row intact so split words join correctly.
-  const endings = /(?:[.!?…]+["'»”’)\]}]*(?=\s|$)|[。！？]+["'»”’)\]}]*|\r?\n)/gu;
-  for (const boundary of text.matchAll(endings)) {
-    const end = boundary.index + boundary[0].length;
-    const lineBreak = boundary[0].endsWith("\n");
+  for (const boundary of text.matchAll(sentenceMarks)) {
+    const mark = boundary[0];
+    const end = boundary.index + mark.length;
+    const lineBreak = mark.endsWith("\n");
+    if (!terminalMarks.test(mark) && end < text.length && !/\s/u.test(text[end])) continue;
+
+    const endTime = from + (now - from) * end / text.length;
+    if (mark === ".") {
+      const prefix = (session.segment?.content.textContent ?? "") + text.slice(used, boundary.index);
+      if (titleAbbreviation.test(prefix)) continue;
+      if (end === text.length && /\p{Nd}$/u.test(prefix)) {
+        session.pendingNumericPeriod = endTime;
+        continue;
+      }
+    }
     appendFinalPiece(session, text.slice(used, lineBreak ? boundary.index : end));
-    closeSegment(session, from + (now - from) * end / text.length);
+    closeSegment(session, endTime);
     used = end;
   }
   appendFinalPiece(session, text.slice(used));
