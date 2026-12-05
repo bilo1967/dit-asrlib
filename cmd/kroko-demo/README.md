@@ -33,7 +33,7 @@ La pagina e il WebSocket sono disponibili su loopback. La finestra Wails invia i
 La variante browser si avvia con `go run ./cmd/kroko-demo` e si apre su [http://127.0.0.1:8765](http://127.0.0.1:8765). Per la finestra Wails su Windows, la build usa il modulo alternativo `go.desktop.mod`, per mantenere Wails fuori dalle dipendenze della libreria.
 
 ```powershell
-go build -modfile=go.desktop.mod -mod=mod -tags desktop,production -ldflags '-H windowsgui' -o Kroko-Demo.exe ./cmd/kroko-demo
+go build -modfile=go.desktop.mod -mod=mod '-tags=desktop,production' '-ldflags=-H windowsgui' -o Kroko-Demo.exe ./cmd/kroko-demo
 ```
 
 Per eseguirla dal sorgente, estrai il [runtime Kroko con hotword](https://github.com/bilo1967/dit-asrlib/releases/tag/kroko-pro-1.12.9-hotwords-724f9d99a9f6) in `kroko-pro/`, accanto all'eseguibile. Il flag `-base` indica una diversa directory per runtime, modelli e configurazione.
