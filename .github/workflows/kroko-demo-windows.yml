@@ -18,8 +18,6 @@ permissions:
 jobs:
   portable:
     runs-on: windows-latest
-    outputs:
-      build_error: ${{ steps.build.outputs.error }}
     env:
       GOOS: windows
       GOARCH: amd64
@@ -34,28 +32,12 @@ jobs:
           go-version: '1.26.10'
           cache-dependency-path: go.desktop.sum
       - name: Build Windows GUI
-        id: build
         shell: pwsh
         run: |
-          $PSNativeCommandUseErrorActionPreference = $false
           New-Item -ItemType Directory -Force package | Out-Null
           $buildArgs = @('build', '-modfile=go.desktop.mod', '-mod=mod', '-tags=desktop,production', '-trimpath', '-ldflags=-H windowsgui', '-o', 'package/Kroko-Demo.exe', './cmd/kroko-demo')
-          $report = & go @buildArgs 2>&1
-          $result = $LASTEXITCODE
-          $report | Write-Output
-          if ($result -ne 0) {
-            $line = ($report | Select-Object -Last 2 | ForEach-Object { "$_" }) -join ' '
-            $line = $line -replace '[^ -~]', ''
-            if ($line.Length -gt 160) { $line = $line.Substring(0, 160) }
-            "error=$line" >> $env:GITHUB_OUTPUT
-            exit $result
-          }
-      - name: Include Wails license
-        shell: pwsh
-        run: |
-          $wails = go list -modfile=go.desktop.mod -mod=mod -m -f '{{.Dir}}' github.com/wailsapp/wails/v3
+          & go @buildArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item (Join-Path $wails 'LICENSE') package/WAILS-LICENSE.txt
       - name: Verify the desktop window and model catalog
         shell: pwsh
         run: |
@@ -102,6 +84,7 @@ jobs:
           }
           Copy-Item cmd/kroko-demo/README.md package/README.md
           Copy-Item licenses/KROKO-ATTRIBUTION.txt package/KROKO-ATTRIBUTION.txt
+          Copy-Item licenses/WAILS-LICENSE.txt package/WAILS-LICENSE.txt
       - name: Test packaged Kroko runtime
         shell: pwsh
         run: |
@@ -120,11 +103,3 @@ jobs:
           path: package/
           if-no-files-found: error
           retention-days: 30
-
-  build-diagnostic:
-    needs: portable
-    if: ${{ always() && needs.portable.outputs.build_error != '' }}
-    name: ${{ needs.portable.outputs.build_error }}
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "See the Windows GUI build log for the full compiler output."
