@@ -1,0 +1,5 @@
+Aggiungere la trascrizione di file audio.
+- Acquisire un file selezionato dall'utente, decodificarlo e produrre PCM mono a 16 kHz.
+- Riutilizzare la configurazione del decoder e la visualizzazione di parziali e definitivi.
+- Mostrare l'avanzamento sul file e consentire l'interruzione.
+- Valutare timestamp audio forniti dal motore per calcolare le durate dei frammenti.

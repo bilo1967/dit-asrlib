@@ -1,0 +1,6 @@
+{
+  "apiKey": "",
+  "rule1MinTrailingSilence": 0.25,
+  "rule2MinTrailingSilence": 0.125,
+  "rule3MinUtteranceLength": 10
+}

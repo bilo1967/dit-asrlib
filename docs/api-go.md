@@ -75,6 +75,7 @@ Il contesto passato a `Open` vale per tutta la vita del server. Per riusare l'is
 
 | Funzione o metodo | Uso |
 | --- | --- |
+| `kroko.Models() []Model` | Restituisce una copia del catalogo, in ordine di visualizzazione. |
 | `Model.Path(base string) string` | Percorso dell'archivio in `models/kroko/`. Il Pro italiano 001 usa `models/kroko-it/pro-32/`. |
 | `Model.URL() string` | URL del modello. Community su Hugging Face, Pro sul sito Kroko. |
 | `Model.Cached(base string) bool` | Controlla presenza, metadati e marcatore di verifica. Per il Pro italiano 001 accetta anche dimensione nota e intestazione valida. Il controllo ordinario del marcatore confronta la dimensione corrente con quella registrata. |

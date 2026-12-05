@@ -1,0 +1,10 @@
+{
+  "language": "Italian",
+  "text": "Unione Ciechi\ncechi\nCechi",
+  "boost": 1.5,
+  "tokenization": "dynamic",
+  "biases": {
+    "cechi": -0.75,
+    "Cechi": -0.75
+  }
+}

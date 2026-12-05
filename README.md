@@ -53,6 +53,10 @@ I risultati conservano gli spazi del motore. Con Kroko i segmenti definitivi pos
 
 L'esempio favorisce «Unione Ciechi» con il bias globale di `1.5` e penalizza le due grafie «cechi» e «Cechi» con un bias individuale di `-0.75`. Il valore individuale sostituisce quello globale. Kroko conserva le maiuscole e permette di scegliere la tokenizzazione dinamica o greedy. `engine.HotWordsStatus()` mostra le sequenze generate e quante il decoder ha caricato. Un futuro adattatore Moonshine potrà tradurre gli eventi di aggiornamento e completamento del suo trascrittore nell’interfaccia comune e dichiarare le capacità effettivamente supportate.
 
+## Demo dal microfono
+
+La [demo locale](cmd/kroko-demo/README.md) consente di scegliere il microfono e il modello, vedere i risultati in streaming e modificare i file JSON di configurazione.
+
 ## Runtime Windows x64
 
 | Prerelease | Uso |

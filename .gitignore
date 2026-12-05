@@ -7,3 +7,5 @@
 /upstream-kroko/
 *.tar.gz
 *.tar.gz.sha256
+/demo-config/
+/kroko-demo.exe

@@ -70,6 +70,11 @@ var catalog = func() []Model {
 	return models
 }()
 
+// Models returns a copy of the supported model catalog in display order.
+func Models() []Model {
+	return append([]Model(nil), catalog...)
+}
+
 // ModelForID resolves a catalog filename or a portable configuration alias.
 func ModelForID(id string) (Model, error) {
 	switch id {

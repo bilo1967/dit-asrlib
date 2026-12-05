@@ -1,0 +1,6 @@
+[
+  {"t": "punto fermo", "r": "."},
+  {"t": "punto interrogativo", "r": "?"},
+  {"t": "virgola", "r": ","},
+  {"t": "a capo", "r": "\n"}
+]
